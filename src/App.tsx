@@ -35,6 +35,7 @@ import { CircumplexChart, CircumplexGlyph } from './components/circumplex';
 import type { CircumplexColori } from './components/circumplex';
 import { VALORI_INIZIALI, livelloCoesione, livelloFlessibilita, tipoSistema, descriviCircumplex, clamp100 } from './utils/circumplex';
 import type { CircumplexValues } from './utils/circumplex';
+import { svgCircumplexSingolo, svgCircumplexTutti, scaricaSvg, scaricaPng, fontTestoCanvas, nomeFileCircumplex } from './utils/circumplexExport';
 import { nodeFootprint } from './utils/footprint';
 import { inlineTextStyles, embedFonts } from './utils/exportStyle';
 import { anonimizzaSvg, pseudonimi, testoLiberoVisibile, CHIAVE_ANONIMO, leggiAnonimo } from './utils/anonimizza';
@@ -2141,6 +2142,29 @@ export default function GenogramApp() {
     const setCircumplex = (id: string, patch: Partial<CircumplexValues> & { date?: string }) =>
         updateGroups(groups.map(g => g.id === id ? { ...g, circumplex: { ...(g.circumplex ?? VALORI_INIZIALI), ...patch } } : g));
 
+    // Esportazione dei diagrammi circonflessi. Con "Nomi anonimi" le etichette (testo libero, possono
+    // contenere un cognome) non finiscono né nel nome del file né nell'immagine: "Gruppo N" per ordine.
+    // Si includono anche i gruppi nascosti: nascondere alleggerisce solo il canvas, la valutazione esiste.
+    const esportaCircumplex = async (id: string | null, formato: 'png' | 'svg') => {
+        const tutti = groups.filter(g => g.type === 'circumplex');
+        const opts = { fontFamily: fontTestoCanvas(), anonimo: exportAnonimo };
+        let svg: string, base: string;
+        if (id) {
+            const i = tutti.findIndex(g => g.id === id);
+            if (i < 0) return;
+            svg = svgCircumplexSingolo(tutti[i], circColori, { ...opts, indice: i + 1 });
+            base = nomeFileCircumplex(tutti[i].label, i + 1, exportAnonimo);
+        } else {
+            if (!tutti.length) return;
+            svg = svgCircumplexTutti(tutti, circColori, opts);
+            base = 'circonflesso-tutti';
+        }
+        try {
+            if (formato === 'svg') await scaricaSvg(svg, `${base}.svg`, svgRef.current);
+            else await scaricaPng(svg, `${base}.png`, exportScale, svgRef.current);
+        } catch (err) { console.error('Esportazione circonflesso fallita', err); }
+    };
+
     // --- INTERAZIONI CANVAS + SHORTCUT (Fase 5) — vedi hooks/ ---
     const { getEventCoords, handleSelectionDrag, handleCanvasDown, handleNoteDown, handleNodeDown, handleEdgeClick, handleGroupDown, handleHandleDown, handleTransformStart, handleEdgeAction } = useCanvasInteraction({ containerRef, contextMenu, cursorRef, dragRef, edges, edgesRef, editingGroupId, getGraphCoordinates, groupsRef, isPanMode, isZoomingRef, longPressTimerRef, nodes, nodesRef, pushState, selectedNodeIds, selectedNoteIds, selectionMode, setContextMenu, setDragState, setEdges, setEditingGroupId, setGroups, setNodes, setQuickMenu, setSelectedEdgeIds, setSelectedGroupIds, setSelectedNodeIds, setSelectedNoteIds, setStickyNotes, snapToGrid, stickyNotes, stickyNotesRef, updateAll, updateGroups });
     useKeyboardShortcuts({ nominaProssima, addChildToSelection, addNodeAtPos, addParentsToSelection, addSpouseToSelection, addStickyNoteAtCursor, alignNodes, duplicateSelectedNodes, edgesRef, fitView, getCursorGraphPos, groupsRef, handleRedo, handleSave, handleUndo, history, historyIndex, nodesRef, selectedEdgeIds, selectedGroupIds, selectedNodeIds, selectedNoteIds, setIsPanMode, setQuickMenu, setSelectedEdgeIds, setSelectedGroupIds, setSelectedNodeIds, setSelectedNoteIds, setSnapToGrid, stickyNotesRef, updateAll, updateNodes, zoom });
@@ -2591,6 +2615,13 @@ export default function GenogramApp() {
                                                 );
                                             })}
                                         </ul>
+                                    )}
+                                    {lista.length > 0 && (
+                                        <div className="flex items-center gap-2 pt-2 mt-2 border-t theme-border text-xs">
+                                            <span className="opacity-70">Esporta tutti:</span>
+                                            <button className="px-2 py-0.5 rounded border theme-border theme-hover" onClick={() => esportaCircumplex(null, 'png')}>PNG</button>
+                                            <button className="px-2 py-0.5 rounded border theme-border theme-hover" onClick={() => esportaCircumplex(null, 'svg')}>SVG</button>
+                                        </div>
                                     )}
                                 </div>
                             );
@@ -3250,6 +3281,11 @@ export default function GenogramApp() {
                                                     <input type="checkbox" id="circHidden" checked={!!selectedGroup.hidden}
                                                         onChange={e => updateGroups(groups.map(g => g.id === selectedGroup.id ? { ...g, hidden: e.target.checked } : g))} />
                                                     <label htmlFor="circHidden" className="text-xs">Nascondi nel disegno</label>
+                                                </div>
+                                                <div className="flex items-center gap-2 text-xs">
+                                                    <span className="opacity-70">Esporta diagramma:</span>
+                                                    <button type="button" className="px-2 py-0.5 rounded border theme-border theme-hover" onClick={() => esportaCircumplex(selectedGroup.id, 'png')}>PNG</button>
+                                                    <button type="button" className="px-2 py-0.5 rounded border theme-border theme-hover" onClick={() => esportaCircumplex(selectedGroup.id, 'svg')}>SVG</button>
                                                 </div>
                                                 {selectedGroup.glyphPos && (
                                                     <button type="button" className="text-xs underline opacity-80 hover:opacity-100"
