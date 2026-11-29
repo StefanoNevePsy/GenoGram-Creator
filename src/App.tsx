@@ -35,6 +35,7 @@ import { CircumplexChart, CircumplexGlyph } from './components/circumplex';
 import type { CircumplexColori } from './components/circumplex';
 import { VALORI_INIZIALI, livelloCoesione, livelloFlessibilita, tipoSistema, descriviCircumplex, clamp100 } from './utils/circumplex';
 import type { CircumplexValues } from './utils/circumplex';
+import { svgCircumplexSingolo, svgCircumplexTutti, scaricaSvg, scaricaPng, fontTestoCanvas, nomeFileCircumplex } from './utils/circumplexExport';
 import { nodeFootprint } from './utils/footprint';
 import { inlineTextStyles, embedFonts } from './utils/exportStyle';
 import { anonimizzaSvg, pseudonimi, testoLiberoVisibile, CHIAVE_ANONIMO, leggiAnonimo } from './utils/anonimizza';
@@ -1012,7 +1013,7 @@ export default function GenogramApp() {
                 const p1 = nodes.find(n => n.id === edge.fromId); const p2 = nodes.find(n => n.id === edge.toId);
                 if (!p1 || !p2) return;
                 const nId = generateId();
-                const newN = { id: nId, x: snap((p1.x + p2.x) / 2), y: snap(Math.max(p1.y, p2.y) + 150), gender: 'Unknown', name: 'Figlio', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] };
+                const newN = { id: nId, x: snap((p1.x + p2.x) / 2), y: snap(Math.max(p1.y, p2.y) + 150), gender: 'M', name: 'Figlio', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] };
                 const e1 = { id: generateId(), fromId: edge.fromId, toId: nId, type: 'child-bio', label: '', notes: [] }; const e2 = { id: generateId(), fromId: edge.toId, toId: nId, type: 'child-bio', label: '', notes: [] };
                 updateAll([...nodes, newN as GenNode], [...edges, e1, e2], groups); setSelectedNodeIds([nId]); setSelectedEdgeIds([]); return;
             }
@@ -1020,7 +1021,7 @@ export default function GenogramApp() {
         if (selectedNodeIds.length === 1) {
             const srcId = selectedNodeIds[0]; const srcNode = nodes.find(n => n.id === srcId); if (!srcNode) return;
             const marriage = findMarriageEdge(srcId, edges); const nId = generateId();
-            const newN = { id: nId, x: snap(srcNode.x), y: snap(srcNode.y + 150), gender: 'Unknown', name: 'Figlio', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] };
+            const newN = { id: nId, x: snap(srcNode.x), y: snap(srcNode.y + 150), gender: 'M', name: 'Figlio', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] };
             const newEdgesList = [{ id: generateId(), fromId: srcId, toId: nId, type: 'child-bio', label: '', notes: [] }];
             if (marriage) { const spouseId = marriage.fromId === srcId ? marriage.toId : marriage.fromId; newEdgesList.push({ id: generateId(), fromId: spouseId, toId: nId, type: 'child-bio', label: '', notes: [] }); }
             updateAll([...nodes, newN as GenNode], [...edges, ...newEdgesList], groups); setSelectedNodeIds([nId]);
@@ -2141,6 +2142,29 @@ export default function GenogramApp() {
     const setCircumplex = (id: string, patch: Partial<CircumplexValues> & { date?: string }) =>
         updateGroups(groups.map(g => g.id === id ? { ...g, circumplex: { ...(g.circumplex ?? VALORI_INIZIALI), ...patch } } : g));
 
+    // Esportazione dei diagrammi circonflessi. Con "Nomi anonimi" le etichette (testo libero, possono
+    // contenere un cognome) non finiscono né nel nome del file né nell'immagine: "Gruppo N" per ordine.
+    // Si includono anche i gruppi nascosti: nascondere alleggerisce solo il canvas, la valutazione esiste.
+    const esportaCircumplex = async (id: string | null, formato: 'png' | 'svg') => {
+        const tutti = groups.filter(g => g.type === 'circumplex');
+        const opts = { fontFamily: fontTestoCanvas(), anonimo: exportAnonimo };
+        let svg: string, base: string;
+        if (id) {
+            const i = tutti.findIndex(g => g.id === id);
+            if (i < 0) return;
+            svg = svgCircumplexSingolo(tutti[i], circColori, { ...opts, indice: i + 1 });
+            base = nomeFileCircumplex(tutti[i].label, i + 1, exportAnonimo);
+        } else {
+            if (!tutti.length) return;
+            svg = svgCircumplexTutti(tutti, circColori, opts);
+            base = 'circonflesso-tutti';
+        }
+        try {
+            if (formato === 'svg') await scaricaSvg(svg, `${base}.svg`, svgRef.current);
+            else await scaricaPng(svg, `${base}.png`, exportScale, svgRef.current);
+        } catch (err) { console.error('Esportazione circonflesso fallita', err); }
+    };
+
     // --- INTERAZIONI CANVAS + SHORTCUT (Fase 5) — vedi hooks/ ---
     const { getEventCoords, handleSelectionDrag, handleCanvasDown, handleNoteDown, handleNodeDown, handleEdgeClick, handleGroupDown, handleHandleDown, handleTransformStart, handleEdgeAction } = useCanvasInteraction({ containerRef, contextMenu, cursorRef, dragRef, edges, edgesRef, editingGroupId, getGraphCoordinates, groupsRef, isPanMode, isZoomingRef, longPressTimerRef, nodes, nodesRef, pushState, selectedNodeIds, selectedNoteIds, selectionMode, setContextMenu, setDragState, setEdges, setEditingGroupId, setGroups, setNodes, setQuickMenu, setSelectedEdgeIds, setSelectedGroupIds, setSelectedNodeIds, setSelectedNoteIds, setStickyNotes, snapToGrid, stickyNotes, stickyNotesRef, updateAll, updateGroups });
     useKeyboardShortcuts({ nominaProssima, addChildToSelection, addNodeAtPos, addParentsToSelection, addSpouseToSelection, addStickyNoteAtCursor, alignNodes, duplicateSelectedNodes, edgesRef, fitView, getCursorGraphPos, groupsRef, handleRedo, handleSave, handleUndo, history, historyIndex, nodesRef, selectedEdgeIds, selectedGroupIds, selectedNodeIds, selectedNoteIds, setIsPanMode, setQuickMenu, setSelectedEdgeIds, setSelectedGroupIds, setSelectedNodeIds, setSelectedNoteIds, setSnapToGrid, stickyNotesRef, updateAll, updateNodes, zoom });
@@ -2592,6 +2616,13 @@ export default function GenogramApp() {
                                             })}
                                         </ul>
                                     )}
+                                    {lista.length > 0 && (
+                                        <div className="flex items-center gap-2 pt-2 mt-2 border-t theme-border text-xs">
+                                            <span className="opacity-70">Esporta tutti:</span>
+                                            <button className="px-2 py-0.5 rounded border theme-border theme-hover" onClick={() => esportaCircumplex(null, 'png')}>PNG</button>
+                                            <button className="px-2 py-0.5 rounded border theme-border theme-hover" onClick={() => esportaCircumplex(null, 'svg')}>SVG</button>
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })()}
@@ -2764,6 +2795,9 @@ export default function GenogramApp() {
                                         </g>
                                     );
                                 })}
+
+                                {/* fondo trascinabile della selezione multipla: sotto linee e persone (vedi SelectionTransformer) */}
+                                <SelectionTransformer layer="fondo" nodes={nodes} selectedIds={selectedNodeIds} onHandleDown={handleTransformStart} onMove={handleSelectionDrag} />
 
                                 {/* ARCHI AGGIORNATI (V7 - Bezier Perfect Match) */}
                                 {edges.map(e => {
@@ -3103,6 +3137,9 @@ export default function GenogramApp() {
 
                                     <Campo titolo="Genere"><select className="w-full border p-1 rounded bg-transparent theme-border" value={selectedNode.gender} onChange={e => updateNodes(nodes.map(n => n.id === selectedNode.id ? { ...n, gender: e.target.value as Gender } : n))}>
                                         <option value="M" className="text-black">Maschio</option><option value="F" className="text-black">Femmina</option>
+                                        {/* "Non specificato" deve esistere come voce: senza, una persona di genere
+                                            sconosciuto risultava già "Maschio" nel menu, e sceglierlo non cambiava nulla */}
+                                        <option value="Unknown" className="text-black">Non specificato</option>
                                         <option value="TransWoman" className="text-black">Donna Trans (MTF)</option>
                                         <option value="TransMan" className="text-black">Uomo Trans (FTM)</option>
                                         <option value="NonBinary" className="text-black">Non-Binary/Genderqueer</option>
@@ -3244,6 +3281,11 @@ export default function GenogramApp() {
                                                     <input type="checkbox" id="circHidden" checked={!!selectedGroup.hidden}
                                                         onChange={e => updateGroups(groups.map(g => g.id === selectedGroup.id ? { ...g, hidden: e.target.checked } : g))} />
                                                     <label htmlFor="circHidden" className="text-xs">Nascondi nel disegno</label>
+                                                </div>
+                                                <div className="flex items-center gap-2 text-xs">
+                                                    <span className="opacity-70">Esporta diagramma:</span>
+                                                    <button type="button" className="px-2 py-0.5 rounded border theme-border theme-hover" onClick={() => esportaCircumplex(selectedGroup.id, 'png')}>PNG</button>
+                                                    <button type="button" className="px-2 py-0.5 rounded border theme-border theme-hover" onClick={() => esportaCircumplex(selectedGroup.id, 'svg')}>SVG</button>
                                                 </div>
                                                 {selectedGroup.glyphPos && (
                                                     <button type="button" className="text-xs underline opacity-80 hover:opacity-100"

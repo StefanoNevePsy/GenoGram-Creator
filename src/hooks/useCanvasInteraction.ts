@@ -137,7 +137,7 @@ export const useCanvasInteraction = (d: CanvasDeps) => {
 
         setDragState({ ...dragRef.current });
     };
-    const handleEdgeAction = (e: any, edgeId: string) => { const { x, y } = getEventCoords(e); const edge = edgesRef.current.find(ed => ed.id === edgeId); if (edge) { const nId = generateId(); const dropX = x - NODE_WIDTH / 2; const dropY = y + 50; const newN = { id: nId, x: dropX, y: dropY, gender: 'Unknown', name: 'Nuovo', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] }; const e1 = { id: generateId(), fromId: edge.fromId, toId: nId, type: 'child-bio', label: '', notes: [] }; const e2 = { id: generateId(), fromId: edge.toId, toId: nId, type: 'child-bio', label: '', notes: [] }; updateAll([...nodesRef.current, newN as GenNode], [...edgesRef.current, e1, e2], groupsRef.current); setQuickMenu({ x: e.clientX, y: e.clientY, edgeId: nId, mode: 'child' }); } };
+    const handleEdgeAction = (e: any, edgeId: string) => { const { x, y } = getEventCoords(e); const edge = edgesRef.current.find(ed => ed.id === edgeId); if (edge) { const nId = generateId(); const dropX = x - NODE_WIDTH / 2; const dropY = y + 50; const newN = { id: nId, x: dropX, y: dropY, gender: 'M', name: 'Nuovo', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] }; const e1 = { id: generateId(), fromId: edge.fromId, toId: nId, type: 'child-bio', label: '', notes: [] }; const e2 = { id: generateId(), fromId: edge.toId, toId: nId, type: 'child-bio', label: '', notes: [] }; updateAll([...nodesRef.current, newN as GenNode], [...edgesRef.current, e1, e2], groupsRef.current); setQuickMenu({ x: e.clientX, y: e.clientY, edgeId: nId, mode: 'child' }); } };
     // --- NUOVO HANDLER UNIFICATO (MOUSE / TOUCH / PENNA) ---
     const handleCanvasDown = (e: React.PointerEvent | any) => {
         // 1. PROTEZIONE BASE
@@ -613,7 +613,9 @@ export const useCanvasInteraction = (d: CanvasDeps) => {
 
                     const nId = generateId();
                     // By default, a Spouse drop usually is opposite gender. A child could be unknown or we just supply male base. Let's use Male or Female
-                    const newGender = type === 'spouse' ? (srcNode.gender === 'M' ? 'F' : 'M') : 'Unknown';
+                    // un figlio nasce maschio: col genere "sconosciuto" compariva il simbolo
+                    // tratteggiato e per correggerlo bisognava passare da un altro genere
+                    const newGender = type === 'spouse' ? (srcNode.gender === 'M' ? 'F' : 'M') : type === 'child' ? 'M' : 'Unknown';
                     const newN = { id: nId, x: dropX, y: dropY, gender: newGender, name: 'Nuovo', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] };
 
                     let fromId = sourceId;
