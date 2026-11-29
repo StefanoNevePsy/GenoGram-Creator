@@ -1012,7 +1012,7 @@ export default function GenogramApp() {
                 const p1 = nodes.find(n => n.id === edge.fromId); const p2 = nodes.find(n => n.id === edge.toId);
                 if (!p1 || !p2) return;
                 const nId = generateId();
-                const newN = { id: nId, x: snap((p1.x + p2.x) / 2), y: snap(Math.max(p1.y, p2.y) + 150), gender: 'Unknown', name: 'Figlio', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] };
+                const newN = { id: nId, x: snap((p1.x + p2.x) / 2), y: snap(Math.max(p1.y, p2.y) + 150), gender: 'M', name: 'Figlio', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] };
                 const e1 = { id: generateId(), fromId: edge.fromId, toId: nId, type: 'child-bio', label: '', notes: [] }; const e2 = { id: generateId(), fromId: edge.toId, toId: nId, type: 'child-bio', label: '', notes: [] };
                 updateAll([...nodes, newN as GenNode], [...edges, e1, e2], groups); setSelectedNodeIds([nId]); setSelectedEdgeIds([]); return;
             }
@@ -1020,7 +1020,7 @@ export default function GenogramApp() {
         if (selectedNodeIds.length === 1) {
             const srcId = selectedNodeIds[0]; const srcNode = nodes.find(n => n.id === srcId); if (!srcNode) return;
             const marriage = findMarriageEdge(srcId, edges); const nId = generateId();
-            const newN = { id: nId, x: snap(srcNode.x), y: snap(srcNode.y + 150), gender: 'Unknown', name: 'Figlio', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] };
+            const newN = { id: nId, x: snap(srcNode.x), y: snap(srcNode.y + 150), gender: 'M', name: 'Figlio', birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [] };
             const newEdgesList = [{ id: generateId(), fromId: srcId, toId: nId, type: 'child-bio', label: '', notes: [] }];
             if (marriage) { const spouseId = marriage.fromId === srcId ? marriage.toId : marriage.fromId; newEdgesList.push({ id: generateId(), fromId: spouseId, toId: nId, type: 'child-bio', label: '', notes: [] }); }
             updateAll([...nodes, newN as GenNode], [...edges, ...newEdgesList], groups); setSelectedNodeIds([nId]);
@@ -2765,6 +2765,9 @@ export default function GenogramApp() {
                                     );
                                 })}
 
+                                {/* fondo trascinabile della selezione multipla: sotto linee e persone (vedi SelectionTransformer) */}
+                                <SelectionTransformer layer="fondo" nodes={nodes} selectedIds={selectedNodeIds} onHandleDown={handleTransformStart} onMove={handleSelectionDrag} />
+
                                 {/* ARCHI AGGIORNATI (V7 - Bezier Perfect Match) */}
                                 {edges.map(e => {
                                     const ep = endpointsOf(e);
@@ -3103,6 +3106,9 @@ export default function GenogramApp() {
 
                                     <Campo titolo="Genere"><select className="w-full border p-1 rounded bg-transparent theme-border" value={selectedNode.gender} onChange={e => updateNodes(nodes.map(n => n.id === selectedNode.id ? { ...n, gender: e.target.value as Gender } : n))}>
                                         <option value="M" className="text-black">Maschio</option><option value="F" className="text-black">Femmina</option>
+                                        {/* "Non specificato" deve esistere come voce: senza, una persona di genere
+                                            sconosciuto risultava già "Maschio" nel menu, e sceglierlo non cambiava nulla */}
+                                        <option value="Unknown" className="text-black">Non specificato</option>
                                         <option value="TransWoman" className="text-black">Donna Trans (MTF)</option>
                                         <option value="TransMan" className="text-black">Uomo Trans (FTM)</option>
                                         <option value="NonBinary" className="text-black">Non-Binary/Genderqueer</option>

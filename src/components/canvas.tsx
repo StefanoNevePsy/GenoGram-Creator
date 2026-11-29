@@ -905,7 +905,14 @@ export const NodeShape = ({ node, isSelected, showLabelType, darkMode, onHandleD
     );
 };
 // --- COMPONENTE TRANSFORMER AGGIORNATO (Spostamento Abilitato) ---
-export const SelectionTransformer = ({ nodes, selectedIds, onHandleDown, onMove }: { nodes: GenNode[], selectedIds: string[], onHandleDown: (e: any, type: 'rotate' | 'scale') => void, onMove: (e: any) => void }) => {
+// Il riquadro della selezione multipla si disegna in due strati. Il
+// riempimento quasi invisibile serve a trascinare la selezione afferrandola
+// anche nello spazio vuoto, ma stando SOPRA tutto copriva i controlli che ci
+// stanno dentro: con una coppia selezionata (la sua linea seleziona anche i due
+// coniugi) il "+" per aggiungere un figlio e le maniglie dei coniugi non si
+// potevano cliccare. Lo strato 'fondo' va sotto persone e linee, lo strato
+// 'maniglie' (contorno inerte, rotazione, scala) sopra.
+export const SelectionTransformer = ({ nodes, selectedIds, onHandleDown, onMove, layer = 'maniglie' }: { nodes: GenNode[], selectedIds: string[], onHandleDown: (e: any, type: 'rotate' | 'scale') => void, onMove: (e: any) => void, layer?: 'fondo' | 'maniglie' }) => {
     if (selectedIds.length < 2) return null;
 
     const selected = nodes.filter(n => selectedIds.includes(n.id));
@@ -922,17 +929,21 @@ export const SelectionTransformer = ({ nodes, selectedIds, onHandleDown, onMove 
     const w = (maxX - minX) + padding * 2;
     const h = (maxY - minY) + padding * 2;
 
+    if (layer === 'fondo') return (
+        <rect data-ui="1"
+            x={x} y={y} width={w} height={h}
+            fill="black" fillOpacity="0.01"
+            className="cursor-move"
+            style={{ touchAction: 'none' }}
+            onPointerDown={onMove}
+        />
+    );
+
     return (
-        <g pointerEvents="visible">
-            {/* Box Tratteggiato: Ora ha fill quasi invisibile per catturare il click ovunque e permettere lo spostamento */}
-            <rect
-                x={x} y={y} width={w} height={h}
-                fill="black" fillOpacity="0.01"
-                stroke="#3b82f6" strokeWidth={1} strokeDasharray="5,5"
-                className="cursor-move"
-                style={{ touchAction: 'none' }}
-                onPointerDown={onMove}
-            />
+        <g pointerEvents="visible" data-ui="1">
+            {/* contorno tratteggiato: solo visivo, i clic passano a ciò che sta sotto */}
+            <rect x={x} y={y} width={w} height={h} fill="none" pointerEvents="none"
+                stroke="#3b82f6" strokeWidth={1} strokeDasharray="5,5" />
 
             {/* Maniglia Rotazione (In alto al centro) */}
             <g transform={`translate(${x + w / 2}, ${y})`} className="cursor-grab active:cursor-grabbing" onPointerDown={(e) => {
