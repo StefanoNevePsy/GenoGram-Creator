@@ -115,7 +115,8 @@ body {
   background-color: transparent !important; border-width: 0 0 1.5px 0 !important; border-style: solid !important; border-color: var(--theme-border) !important;
   border-radius: 0 !important; box-shadow: none !important;
 }
-.tema-psydiary input:not([type=checkbox]):not([type=radio]):focus, .tema-psydiary textarea:focus, .tema-psydiary select:focus { border-color: var(--theme-accent) !important; outline: none; }
+/* stessi :not della regola sopra: con meno, vinceva quella e il campo attivo non si evidenziava mai */
+.tema-psydiary input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):focus, .tema-psydiary textarea:focus, .tema-psydiary select:focus { border-color: var(--theme-accent) !important; outline: none; }
 .tema-psydiary input[type=checkbox], .tema-psydiary input[type=radio] { accent-color: var(--theme-accent); }
 /* pulsanti principali blu del tema base → inchiostro */
 .tema-psydiary .bg-blue-600, .tema-psydiary .bg-blue-500 { background-color: var(--theme-text) !important; color: var(--theme-bg-main) !important; border-radius: 999px !important; }
@@ -124,3 +125,4 @@ body {
 /* barra degli strumenti dell'editor: icone d'inchiostro, lo spot solo al passaggio */
 .tema-psydiary .toolbar-strip button svg { color: var(--theme-text) !important; }
 .tema-psydiary .toolbar-strip button:hover svg { color: var(--theme-accent) !important; }
+.tema-psydiary .toolbar-strip button:not(:hover) > span { color: var(--theme-text); }

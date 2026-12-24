@@ -42,7 +42,9 @@ const STILE = `
 .lc { --lc-tenue: color-mix(in srgb, var(--theme-text) 72%, var(--theme-bg-panel)); --lc-linea: color-mix(in srgb, var(--theme-text) 16%, var(--theme-bg-panel)); touch-action: auto; }
 .lc * { touch-action: manipulation; }
 .lc-tenue { color: var(--lc-tenue); }
-.lc-attenzione { color: var(--geno-arancio, #b45309); font-weight: 600; }
+.lc input[type=checkbox] { accent-color: var(--theme-accent); }
+/* scurito verso il testo: l'arancio del tema chiaro da solo si legge a fatica */
+.lc-attenzione { color: color-mix(in srgb, var(--geno-arancio, #b45309) 55%, var(--theme-text)); font-weight: 600; }
 .lc-scuro .lc-attenzione { color: var(--geno-arancio, #fbbf24); }
 .lc-campo { font-size: 16px; line-height: 1.4; height: 2.75rem; padding: 0 0.7rem; border-radius: 0.6rem; border: 1px solid var(--lc-linea);
   background: var(--theme-bg-main); color: var(--theme-text); }
