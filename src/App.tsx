@@ -8,7 +8,7 @@ import {
     AlignJustify, CircleDashed, FileText, Search, RotateCcw, RotateCw,
     Filter, SortAsc, Tag, HelpCircle,
     Target, Grid3X3, TrendingUp, Image as ImageIcon, FileImage, Check, Info,
-    Cloud, CloudOff, RefreshCw, Network, UserPlus, GitBranch, ArrowDownToLine, ArrowUpToLine, StickyNote, Maximize, Minimize, Copy, Baby, Shapes, Boxes, Menu, Send, ScanLine, AlignHorizontalSpaceAround, CircleDot, Eye, EyeOff // <--- Network aggiunto qui
+    Cloud, CloudOff, RefreshCw, Network, UserPlus, GitBranch, ArrowDownToLine, ArrowUpToLine, StickyNote, Maximize, Minimize, Copy, Baby, Shapes, Boxes, Menu, Send, ScanLine, AlignHorizontalSpaceAround, CircleDot, Eye, EyeOff, ListOrdered // <--- Network aggiunto qui
 } from 'lucide-react';
 import { StatusBar } from '@capacitor/status-bar';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -26,7 +26,7 @@ import { CategoryModal } from './components/categorie';
 import { NOTE_BG_PALETTES, NOTE_TEXT_COLORS, NOTE_FONTS, PRESET_THEMES } from './config/themes';
 import { tinta, varsTema, copiaTemaInSvg, notaInTestoSvg } from './utils/tema';
 import { GRID_SIZE, SNAP_SIZE, CANVAS_SIZE, CENTER_POS, NODE_WIDTH, NODE_HEIGHT, MARRIAGE_BAR_Y } from './config/constants';
-import type { Gender, GenNode, RelationEdge, NodeGroup, CustomPreset, GenogramMeta, StickyNoteData, StructuralMap, ReportOptions } from './types';
+import type { Gender, GenNode, RelationEdge, NodeGroup, CustomPreset, GenogramMeta, StickyNoteData, StructuralMap, LifeCycle, ReportOptions } from './types';
 import { calculateAge, calculateAgeAtDeath, extractYear, ageToBirthYear } from './utils/dates';
 import { generateId, findMarriageEdge } from './utils/genogram';
 import { computeGenogramLayout } from './layout/autoLayout';
@@ -50,6 +50,10 @@ import { usePinchZoom } from './hooks/useZoomPan';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useCanvasInteraction } from './hooks/useCanvasInteraction';
 import { MinuchinManager, MinuchinOverlay, mapToSvgString } from './components/minuchin';
+import { LifeCyclePanel } from './components/lifeCycle';
+import { trovaCiclo } from './utils/lifeCycles';
+import type { SoggettoCiclo } from './utils/lifeCycles';
+import { documentoCicloHtml, sezioneCicliHtml } from './utils/lifeCycleReport';
 import { PeopleListPanel, describePerson } from './components/peopleList';
 import type { ImportedPerson, ImportedLink } from './components/imageImportModal';
 import { ImageImportModal } from './components/imageImportModal';
@@ -87,6 +91,11 @@ export default function GenogramApp() {
     const [stickyNotes, setStickyNotes] = useState<StickyNoteData[]>([]);
     const [structuralMaps, setStructuralMaps] = useState<StructuralMap[]>([]);
     const [showMinuchin, setShowMinuchin] = useState(false);
+    const [lifeCycles, setLifeCycles] = useState<LifeCycle[]>([]);
+    // null = pannello chiuso; soggetto null = pannello aperto sulla scelta di chi
+    const [cicloAperto, setCicloAperto] = useState<{ soggetto: SoggettoCiclo | null } | null>(null);
+    // cambia a ogni genogramma: una bozza salvata in ritardo non finisce in quello nuovo
+    const cicliGenerazioneRef = useRef(0);
     const [showImageImport, setShowImageImport] = useState(false);
     const [overlayMapId, setOverlayMapId] = useState<string | null>(null);
     // Barra strumenti: sfumatura a destra solo quando il contenuto trabocca davvero
@@ -478,12 +487,12 @@ export default function GenogramApp() {
     // --- GESTIONE TASTO INDIETRO (Hardware / Browser) ---
     const latestStateRef = useRef({
         view, showSettings, showReport, showReportConfig, showDesigner, showHelp,
-        showCategoryMenu, editingGroupId, selectedNodeIds, selectedEdgeIds, selectedGroupIds, selectedNoteIds
+        showCategoryMenu, editingGroupId, selectedNodeIds, selectedEdgeIds, selectedGroupIds, selectedNoteIds, cicloAperto
     });
     useEffect(() => {
         latestStateRef.current = {
             view, showSettings, showReport, showReportConfig, showDesigner, showHelp,
-            showCategoryMenu, editingGroupId, selectedNodeIds, selectedEdgeIds, selectedGroupIds, selectedNoteIds
+            showCategoryMenu, editingGroupId, selectedNodeIds, selectedEdgeIds, selectedGroupIds, selectedNoteIds, cicloAperto
         };
     });
 
@@ -497,6 +506,7 @@ export default function GenogramApp() {
         else if (state.showDesigner) { setShowDesigner(false); handled = true; }
         else if (state.showHelp) { setShowHelp(false); handled = true; }
         else if (state.showCategoryMenu) { setShowCategoryMenu(false); handled = true; }
+        else if (state.cicloAperto && state.view === 'editor') { setCicloAperto(null); handled = true; }
         else if (state.editingGroupId !== null) { setEditingGroupId(null); handled = true; }
         else if (state.selectedNodeIds.length > 0) { setSelectedNodeIds([]); handled = true; }
         else if (state.selectedEdgeIds.length > 0) { setSelectedEdgeIds([]); handled = true; }
@@ -546,7 +556,7 @@ export default function GenogramApp() {
 
 
     // 2. AUTOSAVE INTELLIGENTE (localStorage + Firebase) — vedi hooks/useAutosave
-    useAutosave({ categoryDef: categories.find(c => c.id === metaCategory && c.custom), view, currentGenId, metaTitle, metaCategory, nodes, edges, groups, stickyNotes, structuralMaps, customPresets, historyIndex, isRemoteUpdate, user, db, appId, customUser, setSyncStatus });
+    useAutosave({ categoryDef: categories.find(c => c.id === metaCategory && c.custom), view, currentGenId, metaTitle, metaCategory, nodes, edges, groups, stickyNotes, structuralMaps, lifeCycles, customPresets, historyIndex, isRemoteUpdate, user, db, appId, customUser, setSyncStatus });
 
     useEffect(() => {
         const el = toolbarRef.current;
@@ -569,10 +579,12 @@ export default function GenogramApp() {
             if (showDesigner) return setShowDesigner(false);
             if (showSettings) return setShowSettings(false);
             if (showHelp) return setShowHelp(false);
+            // fuori dal pannello del ciclo di vita Esc prima deseleziona, poi lo chiude
+            if (cicloAperto && !selectedNodeIds.length && !selectedEdgeIds.length && !selectedGroupIds.length && !selectedNoteIds.length) setCicloAperto(null);
         };
         window.addEventListener('keydown', onEsc);
         return () => window.removeEventListener('keydown', onEsc);
-    }, [showImageImport, showMinuchin, showReportConfig, showReport, showDesigner, showSettings, showHelp]);
+    }, [showImageImport, showMinuchin, showReportConfig, showReport, showDesigner, showSettings, showHelp, cicloAperto, selectedNodeIds, selectedEdgeIds, selectedGroupIds, selectedNoteIds]);
 
     // Shortcut "i" per legenda
     useEffect(() => {
@@ -842,12 +854,15 @@ export default function GenogramApp() {
     // --- 1. GESTIONE STATO CORRETTA (FIX PER DATI FANTASMA) ---
 
     // Funzione helper per resettare pulito lo stato e la storia
-    const resetEditorState = (newNodes: GenNode[], newEdges: RelationEdge[], newGroups: NodeGroup[], newNotes: StickyNoteData[] = [], newMaps: StructuralMap[] = []) => {
+    const resetEditorState = (newNodes: GenNode[], newEdges: RelationEdge[], newGroups: NodeGroup[], newNotes: StickyNoteData[] = [], newMaps: StructuralMap[] = [], newCycles: LifeCycle[] = []) => {
         setNodes(newNodes);
         setEdges(newEdges);
         setGroups(newGroups);
         setStickyNotes(newNotes); // <--- NUOVO
         setStructuralMaps(newMaps);
+        cicliGenerazioneRef.current++;
+        setLifeCycles(newCycles);
+        setCicloAperto(null);
 
         resetHistory({ nodes: newNodes, edges: newEdges, groups: newGroups, stickyNotes: newNotes });
     };
@@ -867,7 +882,10 @@ export default function GenogramApp() {
     // in un riquadro fisso della tela, e la cornice compariva anche attorno a
     // persone vere che si trovavano lì.)
     const STAGING = { cols: 3, dx: 110, dy: 120 };
-    const addPersonFromMap = (name: string, gender: Gender): string => {
+    // Più persone in un solo passo (e un solo "Annulla"): updateNodes risolve gli
+    // updater sui nodi dell'ultimo disegno, quindi due chiamate di fila perderebbero la prima.
+    const addPeopleToStaging = (people: { name: string, gender: Gender }[]): string[] => {
+        if (!people.length) return [];
         const tutti = nodesRef.current;
         const inAttesa = tutti.filter(n => n.inAttesa);
         const veri = tutti.filter(n => !n.inAttesa);
@@ -876,11 +894,47 @@ export default function GenogramApp() {
             : veri.length
                 ? { x: Math.min(...veri.map(n => n.x)) - STAGING.cols * STAGING.dx - 160, y: Math.min(...veri.map(n => n.y)) }
                 : { x: CENTER_POS - 400, y: CENTER_POS - 200 };
-        const i = inAttesa.length;
-        const id = generateId();
-        const n = { id, x: origine.x + (i % STAGING.cols) * STAGING.dx, y: origine.y + Math.floor(i / STAGING.cols) * STAGING.dy, gender, name, birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [], inAttesa: true };
-        updateNodes(prev => [...prev, n as GenNode]);
-        return id;
+        const nuovi: GenNode[] = people.map(({ name, gender }, k) => {
+            const i = inAttesa.length + k;
+            return { id: generateId(), x: origine.x + (i % STAGING.cols) * STAGING.dx, y: origine.y + Math.floor(i / STAGING.cols) * STAGING.dy, gender, name, birthDate: '', deceased: false, indexPerson: false, substanceAbuse: false, mentalIssue: false, physicalIssue: false, recovery: false, gayLesbian: false, notes: [], inAttesa: true };
+        });
+        // il ref si aggiorna subito: l'effetto arriva solo dopo il disegno
+        nodesRef.current = [...tutti, ...nuovi];
+        updateNodes(nodesRef.current);
+        return nuovi.map(n => n.id);
+    };
+    const addPersonFromMap = (name: string, gender: Gender): string => addPeopleToStaging([{ name, gender }])[0];
+
+    // --- CICLO DI VITA ---
+    const generazioneCicli = cicliGenerazioneRef.current;
+    const cambiaCicli: React.Dispatch<React.SetStateAction<LifeCycle[]>> = u => { if (generazioneCicli === cicliGenerazioneRef.current) setLifeCycles(u); };
+    const creaCitate = (names: string[]): string[] => {
+        if (generazioneCicli !== cicliGenerazioneRef.current) return [];
+        const ids = addPeopleToStaging(names.map(name => ({ name, gender: 'Unknown' as Gender })));
+        setLiveMessage(`Aggiunte al genogramma, da sistemare: ${names.join(', ')}`);
+        return ids;
+    };
+    const apriCiclo = (soggetto: SoggettoCiclo | null) => { setShowPeopleList(false); setCicloAperto({ soggetto }); };
+    const apriCicloDallaBarra = () => {
+        const g = groups.find(x => x.id === selectedGroupIds[0]);
+        apriCiclo(g ? { memberIds: g.memberIds, groupId: g.id } : selectedNodeIds.length ? { memberIds: selectedNodeIds } : null);
+    };
+    const mostraDalCiclo = (id: string) => {
+        // sul telefono il pannello copre tutto: si chiude per far vedere la persona
+        const aTuttoSchermo = window.innerWidth < 640;
+        if (aTuttoSchermo) setCicloAperto(null);
+        // il pannello copre la destra del canvas: si centra nella parte che resta visibile
+        selectPersonFromList(id, { coperto: aTuttoSchermo ? 0 : Math.min(640, containerRef.current?.clientWidth || 0) });
+    };
+    const bottoneCiclo = (s: SoggettoCiclo) => {
+        const n = trovaCiclo(lifeCycles, s)?.events.length || 0;
+        return (
+            <button onClick={() => apriCiclo(s)} className="w-full min-h-[2.5rem] rounded-lg border-2 text-xs font-bold flex items-center justify-center gap-2 theme-hover"
+                style={{ borderColor: 'var(--theme-accent)', color: 'var(--theme-accent)' }}>
+                <ListOrdered size={16} /> Ciclo di vita
+                {n > 0 && <span className="px-1.5 rounded-full text-[10px] leading-4" style={{ background: 'var(--theme-accent)', color: 'var(--theme-bg-panel)' }} aria-label={n === 1 ? '1 evento' : `${n} eventi`}>{n}</span>}
+            </button>
+        );
     };
 
     // --- IMPORT DA IMMAGINE ---
@@ -949,7 +1003,7 @@ export default function GenogramApp() {
     const snap = (v: number) => snapToGrid ? Math.round(v / SNAP_SIZE) * SNAP_SIZE : v;
 
     // Selezione dall'elenco: seleziona, annuncia e centra la persona nel canvas
-    const selectPersonFromList = (id: string, opts?: { additive?: boolean }) => {
+    const selectPersonFromList = (id: string, opts?: { additive?: boolean, coperto?: number }) => {
         const n = nodesRef.current.find(x => x.id === id);
         setSelectedNodeIds(prev => opts?.additive ? (prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]) : [id]);
         setSelectedEdgeIds([]); setSelectedGroupIds([]); setSelectedNoteIds([]);
@@ -959,7 +1013,8 @@ export default function GenogramApp() {
             if (c) {
                 const cx = CENTER_POS + (n.x + NODE_WIDTH / 2 - CENTER_POS) * zoom;
                 const cy = CENTER_POS + (n.y + NODE_HEIGHT / 2 - CENTER_POS) * zoom;
-                c.scrollTo({ left: cx - c.clientWidth / 2, top: cy - c.clientHeight / 2, behavior: 'smooth' });
+                const visibile = Math.max(0, c.clientWidth - (opts?.coperto || 0));
+                c.scrollTo({ left: cx - visibile / 2, top: cy - c.clientHeight / 2, behavior: 'smooth' });
             }
         }
     };
@@ -1407,7 +1462,7 @@ export default function GenogramApp() {
     };
     // il titolo del genogramma contiene spesso il cognome della famiglia
     const titoloExport = (anonimo: string, normale: string) => exportAnonimo ? anonimo : normale;
-    const restaVisibile = exportAnonimo ? testoLiberoVisibile({ nodes, edges, groups, stickyNotes }) : [];
+    const restaVisibile = exportAnonimo ? testoLiberoVisibile({ nodes, edges, groups, stickyNotes, lifeCycles }) : [];
 
     // Export SVG vettoriale: ideale per tesi/articoli, nessuna perdita di qualità
     const downloadSVG = async () => {
@@ -1703,6 +1758,16 @@ export default function GenogramApp() {
         }).join('');
     };
 
+    const stampaCiclo = (ciclo: LifeCycle) => {
+        const w = window.open('', '_blank');
+        if (!w) return;
+        // nodesRef: comprende chi è stato appena creato salvando la bozza
+        const pseudo = exportAnonimo ? pseudonimi(nodesRef.current) : undefined;
+        w.document.write(documentoCicloHtml(ciclo, { persone: nodesRef.current, gruppi: groups, pseudo }));
+        w.document.close();
+        setTimeout(() => { w.focus(); w.print(); }, 300);
+    };
+
     // --- FUNZIONE STAMPA PDF (CORRETTA E VISIBILE) ---
     // Sostituisci tutto il blocco errato "const printPDF..." con questo:
 
@@ -1751,6 +1816,10 @@ export default function GenogramApp() {
             const mapsHtml = (options.showMaps && structuralMaps.length > 0)
                 ? `<h2 style="margin-top:24px">Mappe Strutturali (Minuchin)</h2>` + structuralMaps.map(mp =>
                     `<div class="person-card"><h3>${mp.label}</h3>${mapToSvgString(mp, nodes, pseudoExport)}</div>`).join('')
+                : '';
+
+            const cicliHtml = options.showLifeCycles !== false
+                ? sezioneCicliHtml(lifeCycles, { persone: nodes, gruppi: groups, pseudo: pseudoExport })
                 : '';
 
             // Genera Legenda (Recuperata dai dati attuali)
@@ -1837,6 +1906,7 @@ export default function GenogramApp() {
                   ${reportHtml}
                   ${olsonHtml}
                   ${mapsHtml}
+                  ${cicliHtml}
               </body>
               </html>
           `);
@@ -1870,7 +1940,7 @@ export default function GenogramApp() {
         setMetaTitle(g.title);
         setMetaCategory(g.category);
         setCustomPresets(g.data?.presets || []);
-        resetEditorState(g.data?.nodes || [], g.data?.edges || [], g.data?.groups || [], g.data?.stickyNotes || [], g.data?.structuralMaps || []);
+        resetEditorState(g.data?.nodes || [], g.data?.edges || [], g.data?.groups || [], g.data?.stickyNotes || [], g.data?.structuralMaps || [], g.data?.lifeCycles || []);
         setView('editor');
     };
 
@@ -1894,7 +1964,7 @@ export default function GenogramApp() {
     };
     const genogrammaCorrente = (): GenogramMeta => ({
         id: currentGenId, title: metaTitle, category: metaCategory, lastModified: Date.now(),
-        data: { nodes, edges, groups, presets: customPresets, stickyNotes, structuralMaps },
+        data: { nodes, edges, groups, presets: customPresets, stickyNotes, structuralMaps, lifeCycles },
     } as GenogramMeta);
     const mandaAPsyDiary = (meta: GenogramMeta) => {
         const r = psyRichiesta;
@@ -2627,6 +2697,7 @@ export default function GenogramApp() {
                             );
                         })()}
                         <button onClick={() => setShowMinuchin(true)} className="p-1.5 theme-hover rounded shrink-0" style={{ color: 'var(--theme-accent)' }} aria-label="Mappe Strutturali (Minuchin)" title="Mappe Strutturali (Minuchin)"><Boxes size={18} /></button>
+                        <button onClick={apriCicloDallaBarra} className="p-1.5 theme-hover rounded shrink-0 flex items-center gap-1 text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--theme-accent)' }} aria-label="Ciclo di vita" aria-pressed={!!cicloAperto} title="Ciclo di vita (eventi in ordine di data)"><ListOrdered size={18} /><span className="hidden md:inline">Ciclo di vita</span></button>
                         <button onClick={() => setShowImageImport(true)} className="p-1.5 theme-hover rounded shrink-0" style={{ color: 'var(--theme-accent)' }} aria-label="Importa genogramma da immagine" title="Importa da immagine (foto o scansione)"><ScanLine size={18} /></button>
                         <div className="h-4 w-px bg-gray-300 opacity-30 mx-1 shrink-0" />
 
@@ -2871,7 +2942,7 @@ export default function GenogramApp() {
                                             <rect x={x1} y={y1} width={w} height={y2 - y1} rx={16}
                                                 fill={acc} fillOpacity={0.05} stroke={acc} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="8,6" />
                                             <text className="geno-cartiglio" x={x1 + w / 2} y={y1 + 22} textAnchor="middle" fontSize={12} fontWeight={700} fill={acc} letterSpacing={1}>DA SISTEMARE</text>
-                                            <text x={x1 + w / 2} y={y1 + 38} textAnchor="middle" fontSize={9} fill={currentTheme.colors.textMuted}>persone create dalle mappe: trascinale nel genogramma</text>
+                                            <text x={x1 + w / 2} y={y1 + 38} textAnchor="middle" fontSize={9} fill={currentTheme.colors.textMuted}>persone da collocare: trascinale nel genogramma</text>
                                         </g>
                                     );
                                 })()}
@@ -3064,6 +3135,13 @@ export default function GenogramApp() {
                     </div>
                 </div>
 
+                {cicloAperto && (
+                    <LifeCyclePanel cycles={lifeCycles} onChange={cambiaCicli} soggetto={cicloAperto.soggetto}
+                        onSoggetto={soggetto => setCicloAperto({ soggetto })} onClose={() => setCicloAperto(null)}
+                        nodes={nodes} groups={groups} theme={currentTheme}
+                        onSelectPerson={mostraDalCiclo} onCreatePeople={creaCitate} onPrint={stampaCiclo} />
+                )}
+
                 {/* --- SIDEBAR PROPRIETÀ UNIFICATA --- */}
                 {(selectedNodeIds.length > 0 || selectedEdgeIds.length > 0 || selectedGroupIds.length > 0 || selectedNoteIds.length > 0) && (
                     <div className="props-panel w-80 border-l p-4 overflow-y-auto theme-panel theme-border print:hidden flex flex-col h-full shadow-xl z-50">
@@ -3088,9 +3166,17 @@ export default function GenogramApp() {
 
                         <div className="flex-1 overflow-y-auto custom-scrollbar space-y-6">
 
+                            {selectedNodeIds.length > 1 && (
+                                <div className="space-y-2">
+                                    <p className="text-xs opacity-70">{selectedNodeIds.length} persone selezionate</p>
+                                    {bottoneCiclo({ memberIds: selectedNodeIds })}
+                                </div>
+                            )}
+
                             {/* 1. PROPRIETÀ NODO (PERSONA) */}
                             {selectedNode && (
                                 <div className="space-y-3 animate-in fade-in slide-in-from-right-4 duration-200">
+                                    {bottoneCiclo({ memberIds: [selectedNode.id] })}
                                     <div className="text-[9px] font-bold uppercase opacity-45">Anagrafica</div>
                                     <Campo titolo="Nome"><input className="w-full border p-1 rounded bg-transparent theme-border font-bold" value={selectedNode.name} onChange={e => updateNodes(nodes.map(n => n.id === selectedNode.id ? { ...n, name: e.target.value } : n))} placeholder="Nome" /></Campo>
                                     <Campo titolo="Etichetta"><input className="w-full border p-1 rounded bg-transparent theme-border" value={selectedNode.label || ''} onChange={e => updateNodes(nodes.map(n => n.id === selectedNode.id ? { ...n, label: e.target.value } : n))} placeholder="es. Padre, Madre" /></Campo>
@@ -3244,6 +3330,7 @@ export default function GenogramApp() {
                             {/* 3. PROPRIETÀ GRUPPO */}
                             {selectedGroup && (
                                 <div className="space-y-3 animate-in fade-in slide-in-from-right-4 duration-200">
+                                    {bottoneCiclo({ memberIds: selectedGroup.memberIds, groupId: selectedGroup.id })}
                                     <label className="text-xs opacity-50 font-bold">Tipo Gruppo</label>
                                     <select className="w-full p-2 rounded border bg-transparent theme-border" value={selectedGroup.type} onChange={e => updateGroups(groups.map(g => g.id === selectedGroup.id ? { ...g, type: e.target.value as NodeGroup['type'], ...(e.target.value === 'circumplex' && !g.circumplex ? { circumplex: { ...VALORI_INIZIALI } } : {}) } : g))}>
                                         <option value="household" className="text-black">Household</option><option value="subsystem" className="text-black">Sottosistema</option><option value="circumplex" className="text-black">Circonflesso di Olson</option>

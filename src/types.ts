@@ -30,7 +30,7 @@ export interface NodeGroup { id: string; memberIds: string[]; type: 'household' 
     // Angolo in alto a sinistra dell'icona del circonflesso (coordinate canvas); assente = posizione automatica
     glyphPos?: { x: number, y: number }; }
 export interface CustomPreset { id: string; name: string; type: 'relationship'; config: { color: string; lineStyle: string; renderType: string; decorator: string; } }
-export interface GenogramMeta { id: string; title: string; category: string; lastModified: number; data: { nodes: GenNode[]; edges: RelationEdge[]; groups: NodeGroup[]; presets?: CustomPreset[]; stickyNotes?: any[]; structuralMaps?: StructuralMap[]; } }
+export interface GenogramMeta { id: string; title: string; category: string; lastModified: number; data: { nodes: GenNode[]; edges: RelationEdge[]; groups: NodeGroup[]; presets?: CustomPreset[]; stickyNotes?: any[]; structuralMaps?: StructuralMap[]; lifeCycles?: LifeCycle[]; } }
 // --- AGGIUNGI SOTTO GLI ALTRI INTERFACE ---
 // Modifica l'interfaccia esistente
 // --- MAPPE STRUTTURALI (Minuchin) ---
@@ -53,6 +53,24 @@ export interface StructuralMap {
     hBoundaries?: HorizontalBoundary[];        // (minimal) confini orizzontali liberi
     relations: MinuchinRelation[];
     notes: NoteItem[];
+}
+
+// --- CICLO DI VITA ---
+// Elenco cronologico di eventi (data a sinistra, evento a destra) di una persona
+// o di più persone. `date` è la forma già normalizzata da utils/lifeDates; `text`
+// contiene le persone taggate come `@[Nome](idNodo)`: l'id tiene il legame se la
+// persona cambia nome, il nome resta leggibile se la persona viene eliminata.
+export interface LifeEvent {
+    id: string; date: string; text: string;
+    icon?: string;              // categoria scelta a mano (config/lifeEvents); assente = dedotta dal testo, '' = nessuna icona
+    color?: string;             // colore scelto a mano; assente = quello della categoria
+}
+export interface LifeCycle {
+    id: string;
+    memberIds: string[];        // una sola persona, o una selezione di persone
+    groupId?: string;           // se è di un gruppo del genogramma: i membri si leggono dal gruppo
+    title?: string;             // titolo scritto a mano; assente = nomi dei membri / etichetta del gruppo
+    events: LifeEvent[];
 }
 
 export interface StickyNoteData {
@@ -86,4 +104,5 @@ export interface ReportOptions {
     showRelations: boolean;
     showNotes: boolean;
     showMaps?: boolean;           // includi le mappe strutturali Minuchin
+    showLifeCycles?: boolean;     // includi i cicli di vita
 }

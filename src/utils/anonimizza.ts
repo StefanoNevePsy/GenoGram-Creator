@@ -138,6 +138,7 @@ export const testoLiberoVisibile = (d: {
     edges: { label?: string }[],
     groups: { label?: string }[],
     stickyNotes: { text?: string }[],
+    lifeCycles?: { events: { text: string }[] }[],
 }): string[] => {
     const piu = (n: number, uno: string, molti: string) => n ? [`${n} ${n === 1 ? uno : molti}`] : [];
     const campi = d.nodes.filter(n => n.label?.trim()).length + d.nodes.filter(n => n.profession?.trim()).length;
@@ -146,5 +147,7 @@ export const testoLiberoVisibile = (d: {
         ...piu(d.edges.filter(e => e.label?.trim()).length, 'etichetta di relazione', 'etichette di relazione'),
         ...piu(d.stickyNotes.filter(s => s.text?.trim()).length, 'nota', 'note'),
         ...piu(campi, 'etichetta/professione', 'etichette/professioni'),
+        // nel report i nomi taggati diventano iniziali, quelli scritti a mano nel testo no
+        ...piu((d.lifeCycles || []).reduce((n, c) => n + c.events.length, 0), 'testo del ciclo di vita', 'testi del ciclo di vita'),
     ];
 };

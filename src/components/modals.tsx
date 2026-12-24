@@ -624,7 +624,8 @@ export const ReportConfigModal = ({ onClose, onConfirm }: { onClose: () => void,
         showFamily: true,
         showRelations: true,
         showNotes: true,
-        showMaps: true
+        showMaps: true,
+        showLifeCycles: true
     });
 
     const toggle = (key: keyof ReportOptions) => setOptions(prev => ({ ...prev, [key]: !prev[key] }));
@@ -698,6 +699,10 @@ export const ReportConfigModal = ({ onClose, onConfirm }: { onClose: () => void,
                             <label className="flex items-center gap-2 cursor-pointer theme-text text-sm">
                                 <input type="checkbox" checked={options.showMaps !== false} onChange={() => toggle('showMaps')} className="accent-[var(--theme-accent)]" />
                                 <span>Mappe Strutturali (Minuchin)</span>
+                            </label>
+                            <label className="flex items-center gap-2 cursor-pointer theme-text text-sm">
+                                <input type="checkbox" checked={options.showLifeCycles !== false} onChange={() => toggle('showLifeCycles')} className="accent-[var(--theme-accent)]" />
+                                <span>Cicli di vita</span>
                             </label>
                         </div>
                     </div>
